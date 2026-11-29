@@ -4,6 +4,7 @@
 > `CSV Reader(news_dataset.csv) → Row Filter(triggered = yes · 843행) ─┬─ Scorer ①(label_buy vs jev_pred)`
 > `                                                                    ├─ Column Filter(15열) → Table Partitioner(70% · random · seed 0) → Decision Tree Learner(Gini · No pruning · 50) → Predictor → Scorer ②`
 > `                                                                    └─ Scatter Plot(x sim_entry_rise_pct · y sim_ret_pct)`
+> **매도 숫자 비교 (2026-11-30 · D-23)**: `knime/HBWB_sell_grid/` — `CSV Reader(data/knime/sell_grid.csv · 매도 조합 36개 × 학습 / 확인 기간 성적) ─┬─ Scatter Plot(x train_avg_ret_pct · y test_avg_ret_pct)` · `└─ Row Filter(chosen = yes)`. 표는 `scripts/sell_grid.py` 가 만든다 (1분봉 재시뮬레이션 · API 호출 없음). 이 워크플로우는 Claude 가 KNIME_project 의 노드 설정 파일을 본떠 만들었다 — **KNIME 에서 열어 Execute 해 본 적은 없다** (밤 사이 KNIME 을 실행할 방법이 없었다). 열리지 않으면 같은 세 노드를 손으로 만들면 된다 (설정은 위 그대로).
 > 결과와 그로 바꾼 설정은 `docs/DECISIONS.md` D-22. 아래 A · B · C 는 처음 계획 (시간 때문에 위 한 워크플로우로 줄였다 · 5.12 에는 Color Manager 가 안 보여 색 구분은 생략).
 
 KNIME 은 코드가 아니라 **화면(GUI)에서 노드를 끌어다 놓고 → 연결하고 → Configure → Execute** 하는 도구다 (12주차 16쪽 '작업 루틴').
