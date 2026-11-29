@@ -19,6 +19,7 @@
 - **엔진은 11-28 15:3x 에 사용자가 `hbwb stop` 으로 꺼 둠 → 월요일 18:00 KST 전에 `hbwb start` 필수**
 - 2026-11-28 (D-22): KNIME 워크플로우 `knime/KNIME_project` 완성 (CSV Reader → Row Filter → Scorer · Column Filter → Partitioner → Decision Tree → Scorer · Scatter Plot) · 매수 상한 +10% → **+7%** (+7 ~ 10% 구간 29건 중 1승)
 - 데이터셋 Claude 단계: 50건 중 33건만 (OpenRouter 신규 계정 분당 한도 429) · BUY 2 (둘 다 WIN · 표본 2)
+- 2026-11-30 (D-23): 매도 숫자 그리드 (`scripts/sell_grid.py` → `data/knime/sell_grid.csv` → KNIME) → 5분 시간손절 끔 · 익절 +10/+20/+30% (손절 −7% · 트레일링 5% 그대로). **엔진은 11-30 00:14 KST 에 옛 숫자로 켜졌다 → `hbwb restart` 해야 새 숫자로 돈다**
 - 실거래 아직 안 함
 
 ## 사람이 할 일 (순서대로)

@@ -7,6 +7,11 @@ MIN = 60_000
 PUB = int(dt.datetime(2026, 11, 18, 11, 0, tzinfo=ET).timestamp() * 1000)
 
 
+def _pin_old_exits(cfg):
+    """규칙 동작 시험용으로 예전 매도 숫자(+5/+10/+15% · 5분 +2%)를 고정한다 — 지금 settings 는 D-23 값."""
+    cfg["exit"].update(take_profits=[[15.0, 0.3], [10.0, 0.3], [5.0, 0.3]], time_stops=[[15, 5.0], [5, 2.0]])
+
+
 def bars(seq, start=PUB - 2 * MIN):
     """seq: [(o,h,l,c)] 1분씩, 발행 2분 전 봉부터."""
     return [{"start_ms": start + i * MIN, "o": o, "h": h, "l": l, "c": c, "v": 100} for i, (o, h, l, c) in enumerate(seq)]
@@ -42,6 +47,7 @@ def test_trigger_then_stop_loss(cfg):
 
 
 def test_time_stop_5m(cfg):
+    _pin_old_exits(cfg)
     seq = [FLAT] * 2 + [FLAT, (1.0, 1.06, 1.0, 1.06)] + [(1.06, 1.065, 1.06, 1.06)] * 10
     r = simulate(bars(seq), PUB, cfg, 100 / 3, 0.001)
     assert r.triggered and r.exit_reasons == "time_stop_5m"

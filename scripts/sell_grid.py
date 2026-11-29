@@ -4,10 +4,11 @@
 - 대상: `data/knime/news_dataset.csv` 에서 5분 안 +5% 신호가 난 거래 중 진입 상승률 ≤ 매수 상한(지금 +7%)
   = 실제 엔진이 샀을 거래. 1분봉은 `data/backfill/bars.jsonl` (이미 받아 둔 것 · API 호출 없음 · 비용 0)
 - 시뮬레이션은 데이터셋과 똑같은 `strategy.backtest.simulate` · 같은 칸 금액 · 같은 수수료 · 같은 장 끝 시각
-  → 지금 설정으로 다시 돌린 결과가 데이터셋의 `sim_ret_pct` 와 같은지 먼저 확인한다 (다르면 멈춘다)
+  → 기준 규칙(BASELINE_EXIT = 데이터셋을 만든 규칙)으로 다시 돌린 결과가 `sim_ret_pct` 와 같은지 먼저 확인한다 (다르면 멈춘다)
 - 기간: 학습 = 발행일(미국 동부) 2026-08-31 까지 · 확인 = 2026-09-01 부터
 - 고르는 규칙 (돌리기 전에 정함 · D-23): 학습 기간 평균 수익률이 가장 높은 조합 (같으면 승률) →
-  그 조합의 확인 기간 평균 수익률이 지금 설정의 확인 기간 평균 수익률보다 높을 때만 채택
+  그 조합의 확인 기간 평균 수익률이 기준 규칙의 확인 기간 평균 수익률보다 높을 때만 채택
+- 결과 (2026-11-30 · 806건): 기준 SL7_TR5_T5on_TP5/10/15 학습 +0.214% · 확인 −0.393% → 채택 SL7_TR5_T5off_TP10/20/30 학습 +0.794% · 확인 +0.383%
 - 출력: data/knime/sell_grid.csv (조합 하나 = 한 줄 · KNIME 입력) · 화면에 요약
 """
 
@@ -32,13 +33,17 @@ from hbwb.strategy.backtest import simulate  # noqa: E402
 
 SPLIT_DAY = "2026-09-01"          # 이 날부터 확인 기간 (미국 동부 날짜)
 
+# 비교 기준 = 데이터셋을 만들 때의 매도 규칙 (D-9 · 이전 프로그램). D-23 뒤 settings 는 바뀌었어도 기준은 이것
+BASELINE_EXIT = {"stop_loss_pct": -7.0, "trail_pct": 5.0, "time_stops": [[15, 5.0], [5, 2.0]],
+                 "take_profits": [[15.0, 0.3], [10.0, 0.3], [5.0, 0.3]]}
+
 # 시험할 값 (사용자 2026-11-30 승인 · D-23)
 STOPS = [-5.0, -7.0, -10.0]
 TRAILS = [3.0, 5.0, 8.0]
 TIME5 = {"on": [[15, 5.0], [5, 2.0]], "off": [[15, 5.0]]}
 LADDERS = {"5/10/15": [[15.0, 0.3], [10.0, 0.3], [5.0, 0.3]], "10/20/30": [[30.0, 0.3], [20.0, 0.3], [10.0, 0.3]]}
 
-COLS = ["combo", "is_current", "stop_loss_pct", "trail_pct", "time_stop_5m", "take_profit_ladder",
+COLS = ["combo", "baseline", "stop_loss_pct", "trail_pct", "time_stop_5m", "take_profit_ladder",
         "train_n", "train_win_rate_pct", "train_avg_ret_pct", "train_median_ret_pct", "train_worst_ret_pct",
         "test_n", "test_win_rate_pct", "test_avg_ret_pct", "test_median_ret_pct", "test_worst_ret_pct",
         "all_avg_ret_pct", "chosen"]
@@ -58,7 +63,7 @@ def combos(base_exit: dict):
         yield name, {"stop": stop, "trail": trail, "t5": t5, "lad": lad}, x
 
 
-def is_current(p: dict, base_exit: dict) -> bool:
+def matches(p: dict, base_exit: dict) -> bool:
     return (p["stop"] == base_exit["stop_loss_pct"] and p["trail"] == base_exit["trail_pct"]
             and TIME5[p["t5"]] == base_exit["time_stops"] and LADDERS[p["lad"]] == base_exit["take_profits"])
 
@@ -97,8 +102,10 @@ def load_bars(path: Path, ids: set[str]) -> dict[str, list]:
 
 
 def run(trades: list[dict], bars: dict, cfg: dict, slot_usd: float, fee: float) -> tuple[list[dict], dict]:
+    cfg = copy.deepcopy(cfg)
+    cfg["exit"].update(copy.deepcopy(BASELINE_EXIT))          # 그 밖의 매도 설정(grace · 장 끝 등)은 settings 그대로
     base_exit = cfg["exit"]
-    # 1) 지금 설정으로 다시 돌린 값 = 데이터셋 값인지 확인
+    # 1) 데이터셋 규칙으로 다시 돌린 값 = 데이터셋 값인지 확인
     mism = []
     for t in trades:
         s = simulate(bars[t["id"]], t["pub_ms"], cfg, slot_usd, fee, session_end_ms(t["pub_ms"]))
@@ -116,7 +123,7 @@ def run(trades: list[dict], bars: dict, cfg: dict, slot_usd: float, fee: float) 
             s = simulate(bars[t["id"]], t["pub_ms"], c, slot_usd, fee, session_end_ms(t["pub_ms"]))
             (tr if t["day"] < SPLIT_DAY else te).append(s.ret_pct)
         a, b = stats(tr), stats(te)
-        rows.append({"combo": name, "is_current": "yes" if is_current(p, base_exit) else "no",
+        rows.append({"combo": name, "baseline": "yes" if matches(p, base_exit) else "no",
                      "stop_loss_pct": p["stop"], "trail_pct": p["trail"], "time_stop_5m": p["t5"], "take_profit_ladder": p["lad"],
                      "train_n": a["n"], "train_win_rate_pct": a["win"], "train_avg_ret_pct": a["avg"],
                      "train_median_ret_pct": a["med"], "train_worst_ret_pct": a["worst"],
@@ -128,7 +135,7 @@ def run(trades: list[dict], bars: dict, cfg: dict, slot_usd: float, fee: float) 
 
 def choose(rows: list[dict]) -> dict:
     """사전 등록 규칙 (D-23)."""
-    cur = next(r for r in rows if r["is_current"] == "yes")
+    cur = next(r for r in rows if r["baseline"] == "yes")
     best = max(rows, key=lambda r: (r["train_avg_ret_pct"], r["train_win_rate_pct"]))
     adopt = best is not cur and best["test_avg_ret_pct"] > cur["test_avg_ret_pct"]
     pick = best if adopt else cur
@@ -151,7 +158,7 @@ def main(argv=None) -> int:
     n_tr = sum(t["day"] < SPLIT_DAY for t in trades)
     print(f"거래 {len(trades)}건 (학습 {n_tr} · 확인 {len(trades) - n_tr}) · 조합 {len(list(combos(cfg['exit'])))}개")
     rows, check = run(trades, bars, cfg, slot_usd, fee)
-    print(f"지금 설정 재현: {check['trades'] - check['mismatch']}/{check['trades']} 일치")
+    print(f"데이터셋 규칙 재현: {check['trades'] - check['mismatch']}/{check['trades']} 일치")
     if check["mismatch"]:
         print("데이터셋과 다르게 나온 거래가 있어 멈춘다:", check["examples"])
         return 2
@@ -162,7 +169,7 @@ def main(argv=None) -> int:
         w = csv.DictWriter(f, fieldnames=COLS)
         w.writeheader()
         w.writerows(rows)
-    for k in ("current", "best_train"):
+    for k in ("current", "best_train"):   # current = 비교 기준 (데이터셋 규칙)
         r = res[k]
         print(f"{k:10} {r['combo']:28} 학습 평균 {r['train_avg_ret_pct']:+.3f}% 승률 {r['train_win_rate_pct']}% · "
               f"확인 평균 {r['test_avg_ret_pct']:+.3f}% 승률 {r['test_win_rate_pct']}%")
