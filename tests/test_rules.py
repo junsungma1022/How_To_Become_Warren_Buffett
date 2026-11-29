@@ -9,6 +9,11 @@ MIN = 60_000
 T0 = int(dt.datetime(2026, 11, 18, 11, 0, tzinfo=ET).timestamp() * 1000)    # ET 11:00 (개장 직후 창 밖)
 
 
+def _pin_old_exits(cfg):
+    """규칙 동작 시험용으로 예전 매도 숫자(+5/+10/+15% · 5분 +2%)를 고정한다 — 지금 settings 는 D-23 값."""
+    cfg["exit"].update(take_profits=[[15.0, 0.3], [10.0, 0.3], [5.0, 0.3]], time_stops=[[15, 5.0], [5, 2.0]])
+
+
 def pos_with(qty, price, t=T0):
     p = Position("ABC", 0)
     p.add(Fill("BUY", qty, price, t, "entry"))
@@ -58,6 +63,7 @@ def test_stop_loss_always_and_grace(cfg):
 
 
 def test_time_stops(cfg):
+    _pin_old_exits(cfg)
     p = pos_with(10, 1.0)
     assert exit_decision(p, 1.019, T0 + 5 * MIN + 1000, None, cfg).reason == "time_stop_5m"
     assert exit_decision(p, 1.03, T0 + 6 * MIN, None, cfg) is None
@@ -65,6 +71,7 @@ def test_time_stops(cfg):
 
 
 def test_take_profit_ladder_then_trailing(cfg):
+    _pin_old_exits(cfg)
     p = pos_with(10, 1.0)
     t = T0 + MIN
     assert step(p, 1.05, t, cfg).reason == "tp1" and p.qty == 7
@@ -77,6 +84,7 @@ def test_take_profit_ladder_then_trailing(cfg):
 
 
 def test_jump_straight_to_tp3_sells_levels_one_per_check(cfg):
+    _pin_old_exits(cfg)
     p = pos_with(10, 1.0)
     t = T0 + MIN
     reasons = [step(p, 1.16, t + i * 1000, cfg).reason for i in range(3)]
@@ -93,6 +101,7 @@ def test_open_window_trailing_is_tighter(cfg):
 
 
 def test_small_quantity_ladder(cfg):
+    _pin_old_exits(cfg)
     p = pos_with(2, 1.0)
     assert step(p, 1.05, T0 + MIN, cfg).qty == 1
     assert step(p, 1.10, T0 + MIN + 1000, cfg).qty == 1 and p.closed

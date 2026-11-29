@@ -89,6 +89,11 @@ class FakeDiscord:
         pass
 
 
+def _pin_old_exits(cfg):
+    """규칙 동작 시험용으로 예전 매도 숫자(+5/+10/+15% · 5분 +2%)를 고정한다 — 지금 settings 는 D-23 값."""
+    cfg["exit"].update(take_profits=[[15.0, 0.3], [10.0, 0.3], [5.0, 0.3]], time_stops=[[15, 5.0], [5, 2.0]])
+
+
 def make_engine(tmp_path, cfg, ai=None, start=100.0):
     cfg["entry"]["poll_interval_s"] = 0
     cfg["capital"]["paper_start_usd"] = start              # 기존 시험은 $100 기준으로 쓰였다 (paper 기본값은 $1000)
@@ -119,6 +124,7 @@ def age(eng, sym, seconds):
 
 
 def test_full_cycle_slot_buy_and_ladder(tmp_path, cfg):
+    _pin_old_exits(cfg)
     eng = make_engine(tmp_path, cfg)
     asyncio.run(eng.handle_alert(alert()))
     row = eng.articles.rows()[-1]
