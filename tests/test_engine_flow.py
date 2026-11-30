@@ -61,7 +61,7 @@ class FakeRtpr:
 
 
 class FakeAI:
-    def __init__(self, jev_choice="big_positive", claude='{"decision":"BUY","impact_grade":5,"confidence":0.8,"catalyst_type":"contract","report_ko":"근거"}'):
+    def __init__(self, jev_choice="big_positive", claude='{"key_facts":["a"],"flags":{"dilution_in_release":false,"promotional_or_reiteration":false,"risen_before_publication":false},"catalyst_type":"contract","impact_grade":5,"confidence":0.8,"report_ko":"근거"}'):
         self.jev_choice, self.claude = jev_choice, claude
         self.chats = 0
 
@@ -312,7 +312,7 @@ def test_preflight_restores_risk_and_seen(tmp_path, cfg):
 
 def test_same_press_release_twice_calls_ai_once(tmp_path, cfg):
     """D-21: RTPR 이 같은 보도자료를 REG- 판으로 또 보내면 두 번째는 AI 를 부르지 않는다."""
-    ai = FakeAI(claude='{"decision":"PASS","impact_grade":3,"confidence":0.8,"catalyst_type":"buyback"}')
+    ai = FakeAI(claude='{"flags":{"dilution_in_release":false,"promotional_or_reiteration":false,"risen_before_publication":false},"impact_grade":3,"confidence":0.8,"catalyst_type":"buyback"}')
     eng = make_engine(tmp_path, cfg, ai)
     eng.rtpr.titles = {"R1": "REG-Transaction in Own Shares", "R2": "Transaction in  own shares"}
     asyncio.run(eng.handle_alert(alert("ABC", "R1")))
@@ -323,7 +323,7 @@ def test_same_press_release_twice_calls_ai_once(tmp_path, cfg):
 
 
 def test_claude_sees_price_before_and_after_publication(tmp_path, cfg):
-    """D-21: Claude 에 '발행 전 등락' 과 '발행 뒤 움직임' 을 따로 준다 · 그 기준가로 매수 신호를 본다."""
+    """D-21 → D-24: Claude 에는 발행 전 가격 · 등락만 준다 (발행 뒤 움직임은 기록만) · 그 기준가로 매수 신호를 본다."""
     seen = {}
     ai = FakeAI()
     orig = ai.chat
@@ -338,7 +338,7 @@ def test_claude_sees_price_before_and_after_publication(tmp_path, cfg):
     u = seen["user"]
     assert "Last price before publication: 2.0" in u
     assert "Change before publication (% vs previous close): 11.11" in u      # 1.8 → 2.0
-    assert "Move since publication (% vs last price before publication): 6.0" in u
-    assert "BUY when impact_grade is 4 or higher" in seen["system"]
+    assert "Move since publication" not in u and "Last trade price now" not in u      # D-24: 발행 뒤 가격은 주지 않는다
+    assert "4 or higher and every flag is false" in seen["system"]
     row = eng.articles.rows()[-1]
     assert row["ref_price"] == "2" and row["move_since_pub_pct"] == "6" and row["action_reason"] == "filled"

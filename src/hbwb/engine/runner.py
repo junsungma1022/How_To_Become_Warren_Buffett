@@ -368,9 +368,11 @@ class Engine:
             return done("skip", "claude_error")
         row.update(claude_decision=cr.decision, claude_grade=cr.impact_grade, claude_confidence=cr.confidence,
                    claude_catalyst=cr.catalyst_type, claude_parse_error=cr.parse_error,
+                   claude_flags="|".join(k for k, v in cr.flags.items() if v),
                    ai_cost_usd=row["ai_cost_usd"] + cr.usage.cost_usd)
         self.ev.write("claude", ticker=a.ticker, decision=cr.decision, grade=cr.impact_grade, conf=cr.confidence,
-                      catalyst=cr.catalyst_type, facts=cr.key_facts, risks=cr.risks, report=cr.report_ko, parse_error=cr.parse_error)
+                      catalyst=cr.catalyst_type, facts=cr.key_facts, risks=cr.risks, report=cr.report_ko, parse_error=cr.parse_error,
+                      flags=cr.flags)
         if cr.parse_error:
             await self.notify("warnings", f"⚠️ Claude 응답 형식 오류 ({cr.parse_error}) — {a.ticker} 매수 안 함", key="cl_parse", every_s=300)
         if not cr.buy:
