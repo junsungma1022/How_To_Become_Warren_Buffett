@@ -22,6 +22,7 @@ ARTICLE_COLS = [
     "action", "action_reason", "ai_cost_usd", "mode",
     # D-21: 새 열은 끝에만 붙인다 (예전 파일은 열을 늘려 그대로 이어 쓴다)
     "change_before_pub_pct", "move_since_pub_pct", "duplicate_of",
+    "claude_flags",                                   # D-24: Claude 가 true 로 표시한 제외 조건 (| 로 이음)
 ]
 
 TRADE_COLS = [

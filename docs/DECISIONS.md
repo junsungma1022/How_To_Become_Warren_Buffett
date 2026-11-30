@@ -150,3 +150,14 @@
 - 한계: 과거 시뮬레이션 (1분봉 · 데이터셋과 같은 가정) · 확인 기간 174건 · 엔진은 재시작해야 새 숫자를 읽는다
 - KNIME: `data/knime/sell_grid.csv` (조합 하나 = 한 줄) → 워크플로우 `knime/HBWB_sell_grid` (CSV Reader → Scatter Plot 학습 vs 확인 · Row Filter 두 기간 모두 기준보다 나은 조합)
 - KNIME 워크플로우 A · B (D-22) 의 숫자는 **바꾸기 전 매도 규칙**으로 만든 라벨 기준이다 (그대로 둔다)
+
+## D-24 · 2026-11-30 — Claude 프롬프트: 판정은 코드로 · 앵커링 문장 삭제 · 발행 뒤 가격 빼기 (외부 피드백 · 사용자 "괜찮으면 바로 수정")
+- 받은 피드백 10개 중 바로 반영 (오늘 18:00 장 전 · 시험 가능 범위):
+  1. BUY/PASS 를 코드에서 판정: Claude 는 `flags` (dilution_in_release · promotional_or_reiteration · risen_before_publication) true/false 와 `impact_grade` 만 낸다 → `grade ≥ buy_min_grade and not any(flags)`. 모델이 `decision` 을 써도 무시 · flags 가 없거나 true/false 가 아니면 PASS (`bad_flags` 기록). 기준을 바꿔도 다시 부를 필요 없음
+  2. 앵커링 삭제: "A cheap screening model has already flagged … as likely positive" 삭제. "do not PASS merely out of general caution" (D-21) → "Grade honestly: do not inflate or deflate the grade"
+  3. 발행 뒤 가격(지금 가격 · 발행 뒤 움직임)을 Claude 입력에서 뺌 (등급을 끌어당김 · 매수 신호는 엔진이 봄). 기록(`articles.csv`)에는 그대로 남김
+  8. JSON 순서: key_facts → flags → catalyst → impact_grade → confidence → risks → report_ko (근거 먼저)
+  - `articles.csv` 끝에 `claude_flags` 열 · 이벤트에 flags
+- 미룬 것 (이유): 제외 조건 c 를 숫자 임계값으로 (근거 데이터 없음 · 임의로 정하지 않음) · 본문 길이 하한 N (같은 이유) · 매출 · 유통주식수 · 증자 공시 이력 입력 (지금 데이터 원천에 없음 · 새 연동 필요) · Jev 의 30분 기준과 통일 (Jev 를 바꾸면 KNIME 비교 기준이 바뀜)
+- 피드백 중 사실과 다른 것: "본문이 비어 있다" 는 Claude 가 보여 준 예시 자리표시자였다 (실제 입력은 본문 최대 6,000자) · Finnhub 이 아니라 RTPR 이고 발행 시각 · 수신 시각을 둘 다 기록한다 · Jev 와 Claude 는 같은 메시지가 아니라 따로 부른다 · confidence 는 이미 기록만 한다
+- 한계: 새 프롬프트는 과거 데이터로 검증 전이다 → `scripts/prompt_check.py` 로 예전에 판단한 기사 20건을 다시 돌려 형식 오류 · BUY 비율을 확인한 뒤 재시작

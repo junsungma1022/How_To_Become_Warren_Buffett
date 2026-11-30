@@ -28,13 +28,26 @@ def test_jev_refusal_and_unknown_choice():
 
 
 def test_claude_parse_ok_and_failures():
-    ok = C.parse_reply('blah {"decision":"BUY","impact_grade":5,"confidence":0.8,"catalyst_type":"FDA approval",'
-                       '"key_facts":["a"],"risks":["b"],"report_ko":"리포트"} tail', Usage())
-    assert ok.buy and ok.impact_grade == 5 and ok.report_ko == "리포트"
+    FL = '"flags":{"dilution_in_release":false,"promotional_or_reiteration":false,"risen_before_publication":false}'
+    ok = C.parse_reply('blah {"key_facts":["a"],' + FL + ',"catalyst_type":"FDA approval","impact_grade":5,'
+                       '"confidence":0.8,"risks":["b"],"report_ko":"리포트"} tail', Usage())
+    assert ok.buy and ok.impact_grade == 5 and ok.report_ko == "리포트" and ok.flags["dilution_in_release"] is False
     assert not C.parse_reply("no json here", Usage()).buy
-    assert C.parse_reply('{"decision":"MAYBE"}', Usage()).parse_error.startswith("bad_decision")
-    assert C.parse_reply('{"decision":"BUY","impact_grade":9}', Usage()).parse_error.startswith("bad_field")
-    assert not C.parse_reply('{"decision":"BUY","impact_grade":', Usage()).buy
+    assert C.parse_reply('{"impact_grade":9,' + FL + '}', Usage()).parse_error.startswith("bad_field")
+    assert not C.parse_reply('{"impact_grade":', Usage()).buy
+
+
+def test_claude_decision_is_made_in_code():
+    """D-24: BUY = 등급 ≥ buy_min_grade 이고 flags 모두 false · 모델이 decision 을 써도 무시 · flags 가 없으면 매수 안 함."""
+    fl = lambda d=False, p=False, r=False: ('"flags":{"dilution_in_release":%s,"promotional_or_reiteration":%s,'  # noqa: E731
+                                            '"risen_before_publication":%s}' % tuple(str(x).lower() for x in (d, p, r)))
+    assert C.parse_reply('{' + fl() + ',"impact_grade":4}', Usage(), 4).buy
+    assert not C.parse_reply('{' + fl() + ',"impact_grade":4}', Usage(), 5).buy          # 기준만 바꿔 다시 판정 가능
+    assert not C.parse_reply('{' + fl() + ',"impact_grade":3,"decision":"BUY"}', Usage()).buy
+    r = C.parse_reply('{' + fl(d=True) + ',"impact_grade":5,"report_ko":"x"}', Usage())
+    assert not r.buy and r.report_ko == "" and r.flags["dilution_in_release"]
+    assert C.parse_reply('{"impact_grade":5,"decision":"BUY"}', Usage()).parse_error == "bad_flags"
+    assert C.parse_reply('{"flags":{"dilution_in_release":"no"},"impact_grade":5}', Usage()).parse_error == "bad_flags"
 
 
 def test_brief_prompt_has_no_report():
@@ -55,7 +68,7 @@ def test_openrouter_decide_and_chat_requests(cfg):
                                              "usage": {"input_tokens": 100, "output_tokens": 0, "cost": 0.00001}})
         if req.url.path == "/api/v1/chat/completions":
             assert body["model"] == cfg["claude"]["model"] and body["reasoning"] == {"effort": "low"}
-            return httpx.Response(200, json={"choices": [{"message": {"content": '{"decision":"PASS","impact_grade":3,"confidence":0.6}'}}],
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"impact_grade":3,"confidence":0.6}'}}],
                                              "usage": {"prompt_tokens": 500, "completion_tokens": 50, "cost": 0.003}})
         return httpx.Response(404)
 
@@ -108,7 +121,9 @@ def test_claude_prompt_matches_real_rules(cfg):
     assert "+10%, +20%, +30%" in sp and "5% below the peak" in sp and "below +5% after 15 minutes" in sp   # D-23
     assert "after 5 minutes" not in sp
     assert "30 minutes" not in sp and "-5%)" not in sp
-    assert "BUY 일 때만" in sp and "report_ko" not in C.system_prompt(cfg, with_report=False)
+    assert "flags 가 모두 false 일 때만" in sp and "report_ko" not in C.system_prompt(cfg, with_report=False)
+    assert "already flagged" not in sp and "general caution" not in sp          # D-24: 앵커링 · 한쪽으로 미는 문장 삭제
+    assert "4 or higher and every flag is false" in sp
     cfg["entry"]["trigger_max_rise_pct"] = 12.0                      # KNIME 으로 상한을 바꾸면 프롬프트도 따라간다
     assert "+5% to +12%" in C.system_prompt(cfg)
     assert "{UNIVERSE}" not in sp and "any size" in sp                # D-19: 시총 제한 없음
